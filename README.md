@@ -1,4 +1,4 @@
-# Zen New Tab
+# Homeroom
 
 A Brave/Chromium new tab page: Zen-style layout in SteamOS colours. Rows for your pages, YouTube, Netflix and Tagesschau, plus a search bar with address-bar-style autocomplete.
 

@@ -1,13 +1,6 @@
 "use strict";
-/* global parseYouTube */
+/* global parseYouTube, DEFAULT_CFG, hasChrome, $, store, getCfg, el, capitalize, favicon, hostOf, shortName, normalizeUrl, addPinned, savePinned */
 
-/* ---------- config ---------- */
-const DEFAULT_CFG = {
-  yt: { on: true, src: "subs" },     // subs | recs
-  nf: { on: true, src: "continue" }, // continue | mylist | series | movies
-  ts: { on: true },
-  pages: []
-};
 const CACHE_TTL = 10 * 60 * 1000;
 const MAX_PAGES = 10, MAX_ITEMS = 20;
 
@@ -22,44 +15,8 @@ const NF_SRC = {
   movies:   { url: "https://www.netflix.com/browse/genre/34399", label: "Movies for you" }
 };
 
-const hasChrome = typeof chrome !== "undefined" && chrome.storage;
-const $ = (s) => document.querySelector(s);
-
-/* ---------- storage ---------- */
-const store = {
-  async get(area, key, fallback) {
-    if (!hasChrome) return fallback;
-    const r = await chrome.storage[area].get(key);
-    return r[key] ?? fallback;
-  },
-  async set(area, key, value) { if (hasChrome) await chrome.storage[area].set({ [key]: value }); },
-  async remove(area, keys) { if (hasChrome) await chrome.storage[area].remove(keys); }
-};
-async function getCfg() {
-  const c = await store.get("sync", "cfg", {});
-  return {
-    yt: { ...DEFAULT_CFG.yt, ...c.yt },
-    nf: { ...DEFAULT_CFG.nf, ...c.nf },
-    ts: { ...DEFAULT_CFG.ts, ...c.ts },
-    pages: c.pages ?? DEFAULT_CFG.pages,
-    hidden: c.hidden ?? []
-  };
-}
-
-/* ---------- DOM helpers ---------- */
-function el(tag, attrs = {}, ...kids) {
-  const n = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v == null || v === false) continue;
-    if (k === "class") n.className = v;
-    else if (k === "style") n.style.cssText = v;
-    else n.setAttribute(k, v);
-  }
-  for (const k of kids) if (k != null && k !== "") n.append(k);
-  return n;
-}
+/* ---------- page helpers (shared helpers live in common.js) ---------- */
 const bgImg = (url) => (url ? `background-image:url("${String(url).replace(/"/g, "%22")}")` : "");
-const capitalize = (w) => (w ? w.charAt(0).toUpperCase() + w.slice(1) : w);
 function hue(str) { let h = 0; for (const c of str) h = (h * 31 + c.charCodeAt(0)) % 360; return h; }
 function ago(date) {
   const m = Math.round((Date.now() - new Date(date)) / 60000);
@@ -69,15 +26,6 @@ function ago(date) {
   if (h < 24) return `vor ${h} Std.`;
   const d = Math.round(h / 24);
   return d === 1 ? "gestern" : `vor ${d} Tagen`;
-}
-function favicon(url) {
-  if (hasChrome && chrome.runtime?.getURL) {
-    const u = new URL(chrome.runtime.getURL("/_favicon/"));
-    u.searchParams.set("pageUrl", url);
-    u.searchParams.set("size", "64");
-    return u.toString();
-  }
-  return "";
 }
 function empty(strip, text, linkText, href) {
   strip.replaceChildren(el("div", { class: "empty" }, text, href ? el("a", { href }, linkText) : null));
@@ -121,7 +69,6 @@ function go(q) {
 }
 
 /* ---------- pages: pinned first, then Brave's most-visited (minus the ones you hid) ---------- */
-const hostOf = (url) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; } };
 async function pageItems(cfg) {
   let top = [];
   if (hasChrome && chrome.topSites) top = await chrome.topSites.get();
@@ -163,11 +110,6 @@ async function renderPages(cfg) {
     }),
     add);
 }
-function shortName(name, host) {
-  const n = (name || "").split(/[\s·|–-]/)[0];
-  return n.length >= 2 && n.length <= 14 ? n : host.split(".").slice(-2, -1)[0] || host;
-}
-
 /* ---------- YouTube (your logged-in feed) ---------- */
 async function loadYouTube(src) {
   const res = await fetch(YT_SRC[src].url, { credentials: "include" });
@@ -177,7 +119,9 @@ async function loadYouTube(src) {
 }
 function renderYouTube(d) {
   const strip = $("#yt");
-  if (d.state === "loggedout") return empty(strip, "Not signed in to YouTube.", "Sign in", "https://accounts.google.com/ServiceLogin?service=youtube&continue=https://www.youtube.com/");
+  // signed out of YouTube → hide the row; it comes back by itself once you're signed in
+  $("#row-yt").hidden = d.state === "loggedout";
+  if (d.state === "loggedout") return;
   if (d.state === "error") return empty(strip, "Couldn't load YouTube right now.", "Open YouTube", "https://www.youtube.com/");
   if (!d.items.length) return empty(strip, "Nothing new here.", "Open YouTube", "https://www.youtube.com/");
   strip.replaceChildren(...d.items.map((v) =>
@@ -186,9 +130,10 @@ function renderYouTube(d) {
 
 /* ---------- Netflix ----------
    Netflix renders rows client-side (GraphQL), so the new tab can't fetch them directly.
-   netflix-content.js snapshots the rows on netflix.com; background.js refreshes that
-   snapshot invisibly (offscreen iframe) whenever it's older than NF_AUTO. */
-const NF_AUTO = 30 * 60 * 1000;
+   netflix-content.js snapshots the rows whenever you're on netflix.com (main source).
+   Only if that snapshot is older than NF_AUTO (or missing) does background.js refresh it
+   once invisibly via an offscreen iframe — kept rare on purpose. */
+const NF_AUTO = 60 * 24 * 60 * 60 * 1000; // hidden refresh only if the snapshot is ~2 months old
 let nfMode = "continue";
 let nfRefreshing = false;
 
@@ -196,12 +141,16 @@ async function renderNetflix() {
   const strip = $("#nf");
   const { nf_snap = {} } = hasChrome ? await chrome.storage.local.get("nf_snap") : {};
   const snap = nf_snap[nfMode];
+  // signed out of Netflix (seen after the last good snapshot) → hide the row until you sign in again
+  const dbg = nf_snap._debug;
+  const signedOut = !!dbg?.loggedOut && (!snap || dbg.at > snap.at);
+  $("#row-nf").hidden = signedOut;
+  if (signedOut) return;
   if (snap?.items?.length) {
     return strip.replaceChildren(...snap.items.map((v) =>
       card({ url: v.url, img: v.img, title: v.title, progress: v.progress })));
   }
   if (nfRefreshing) return empty(strip, "Loading…");
-  if (nf_snap._debug?.loggedOut) return empty(strip, "Not signed in to Netflix.", "Sign in", "https://www.netflix.com/login");
   empty(strip, "Nothing here yet.", "Open Netflix", NF_SRC[nfMode].url);
 }
 
@@ -239,10 +188,10 @@ function renderTagesschau(d) {
 }
 
 /* ---------- cache-then-refresh ---------- */
-async function cached(key, loader, render) {
+async function cached(key, loader, render, ttl = CACHE_TTL) {
   const c = await store.get("local", key, null);
   if (c) render(c.data);
-  if (c && Date.now() - c.at < CACHE_TTL) return;
+  if (c && Date.now() - c.at < ttl) return;
   try {
     const data = await loader();
     render(data);
@@ -253,32 +202,6 @@ async function cached(key, loader, render) {
 }
 
 /* ---------- pinned pages ---------- */
-function normalizeUrl(raw) {
-  let u = (raw || "").trim();
-  if (!u) return null;
-  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(u)) u = `https://${u}`;
-  try {
-    const url = new URL(u);
-    if (!/^https?:$/.test(url.protocol) || !(url.hostname.includes(".") || url.hostname === "localhost")) return null;
-    return url.toString();
-  } catch { return null; }
-}
-async function savePinned(pages) {
-  const cfg = await getCfg();
-  await store.set("sync", "cfg", { ...cfg, pages });
-}
-async function addPinned(name, rawUrl) {
-  const url = normalizeUrl(rawUrl);
-  if (!url) return "Enter a valid address, like github.com";
-  const host = new URL(url).hostname.replace(/^www\./, "");
-  const cfg = await getCfg();
-  if (cfg.pages.some((p) => p.url === url)) return "That page is already pinned";
-  cfg.hidden = (cfg.hidden || []).filter((h) => h !== host);
-  await store.set("sync", "cfg", cfg);
-  await savePinned([...cfg.pages, { name: (name || "").trim() || capitalize(shortName("", host)), url }]);
-  return null;
-}
-
 /* "+" tile → small add dialog */
 const addDlg = $("#add-dlg");
 function openAddPage() {
@@ -404,7 +327,7 @@ async function boot() {
   $("#nf-title").textContent = `Netflix · ${NF_SRC[cfg.nf.src].label}`;
 
   renderPages(cfg);
-  if (cfg.yt.on) cached(`cache_yt_${cfg.yt.src}`, () => loadYouTube(cfg.yt.src), renderYouTube);
+  if (cfg.yt.on) cached(`cache_yt_${cfg.yt.src}`, () => loadYouTube(cfg.yt.src), renderYouTube, 0); // show cache instantly, always refetch
   nfMode = cfg.nf.src;
   if (cfg.nf.on) {
     renderNetflix();

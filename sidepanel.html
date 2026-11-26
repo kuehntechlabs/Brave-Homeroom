@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Homeroom</title>
+  <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+  <section class="apps-wrap">
+    <div class="apps" id="apps" role="list"></div>
+    <form id="app-add" class="app-add" hidden autocomplete="off">
+      <input id="app-url" type="text" placeholder="github.com" aria-label="Adresse" spellcheck="false">
+      <input id="app-name" type="text" placeholder="Name (optional)" aria-label="Name">
+      <div class="app-add-row">
+        <span class="err" id="app-err"></span>
+        <button type="button" id="app-cancel">Cancel</button>
+        <button type="submit" class="primary">Add</button>
+      </div>
+    </form>
+  </section>
+
+  <div class="sep"></div>
+
+  <button id="new-tab" class="new-tab"><span class="plus">+</span>New tab</button>
+  <ul id="tabs" class="tabs" role="list"></ul>
+
+  <script src="common.js"></script>
+  <script src="sidepanel.js"></script>
+</body>
+</html>

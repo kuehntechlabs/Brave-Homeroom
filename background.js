@@ -69,3 +69,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     return true; // async reply
   }
 });
+
+/* toolbar button (and Alt+Shift+S) opens the side panel */
+const panelOnAction = () => chrome.sidePanel?.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
+chrome.runtime.onInstalled.addListener(panelOnAction);
+chrome.runtime.onStartup.addListener(panelOnAction);
