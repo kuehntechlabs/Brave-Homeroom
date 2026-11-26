@@ -1,0 +1,41 @@
+{
+  "manifest_version": 3,
+  "name": "Zen New Tab",
+  "version": "0.7.0",
+  "description": "SteamOS-coloured, Zen-shaped new tab: pages, YouTube, Netflix, tagesschau.",
+  "chrome_url_overrides": {
+    "newtab": "newtab.html"
+  },
+  "permissions": [
+    "topSites",
+    "storage",
+    "search",
+    "favicon",
+    "offscreen",
+    "declarativeNetRequestWithHostAccess",
+    "history",
+    "bookmarks"
+  ],
+  "host_permissions": [
+    "https://www.tagesschau.de/*",
+    "https://www.youtube.com/*",
+    "https://www.netflix.com/*",
+    "https://search.brave.com/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.netflix.com/*"
+      ],
+      "js": [
+        "parsers.js",
+        "netflix-content.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ],
+  "background": {
+    "service_worker": "background.js"
+  }
+}

@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <title>Neuer Tab</title>
+  <link rel="stylesheet" href="newtab.css">
+</head>
+<body>
+  <main>
+    <header class="top">
+      <span id="clock">--:--</span>
+      <span id="date"></span>
+      <button id="settings-btn" class="icon-btn" aria-label="Einstellungen">⚙</button>
+    </header>
+
+    <form id="search" class="search" autocomplete="off">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
+      <input id="q" type="text" placeholder="Search with Brave or type a URL" autofocus spellcheck="false" autocapitalize="off" autocorrect="off" role="combobox" aria-expanded="false" aria-controls="ac">
+      <div id="ac" role="listbox" hidden></div>
+    </form>
+
+    <section class="row" id="row-pages">
+      <h2>Pages</h2>
+      <div class="strip" id="pages"></div>
+    </section>
+
+    <section class="row" id="row-yt">
+      <h2 id="yt-title">YouTube</h2>
+      <div class="strip" id="yt"><div class="empty">Loading…</div></div>
+    </section>
+
+    <section class="row" id="row-nf">
+      <h2 id="nf-title">Netflix</h2>
+      <div class="strip" id="nf"><div class="empty">Loading…</div></div>
+    </section>
+
+    <section class="row" id="row-ts">
+      <h2>Tagesschau</h2>
+      <div class="strip" id="ts"><div class="empty">Loading…</div></div>
+    </section>
+  </main>
+
+  <dialog id="settings">
+    <form method="dialog">
+      <h2>Settings</h2>
+
+      <div class="set">
+        <label class="sw"><input type="checkbox" id="yt-on"><span></span>YouTube</label>
+        <select id="yt-src">
+          <option value="subs">New from my subscriptions</option>
+          <option value="recs">Recommended for me</option>
+        </select>
+      </div>
+
+      <div class="set">
+        <label class="sw"><input type="checkbox" id="nf-on"><span></span>Netflix</label>
+        <select id="nf-src">
+          <option value="continue">Continue watching</option>
+          <option value="mylist">My List</option>
+          <option value="series">Series suggestions</option>
+          <option value="movies">Movie suggestions</option>
+        </select>
+      </div>
+
+      <div class="set">
+        <label class="sw"><input type="checkbox" id="ts-on"><span></span>Tagesschau</label>
+      </div>
+
+      <div class="pins">
+        <div class="pins-head">Pinned pages</div>
+        <ul id="pin-list"></ul>
+        <div class="pin-add">
+          <input id="pin-name" type="text" placeholder="Name (optional)" aria-label="Name">
+          <input id="pin-url" type="text" placeholder="github.com" aria-label="Adresse">
+          <button type="button" id="pin-add-btn">Add</button>
+        </div>
+        <div class="err" id="pin-err"></div>
+      </div>
+
+      <div class="actions">
+        <span class="hint">Uses your YouTube login. Netflix rows are read while you browse netflix.com.</span>
+        <button type="button" id="set-cancel">Cancel</button>
+        <button id="set-save" value="save" class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="add-dlg" class="small">
+    <form id="add-form">
+      <h2>Add page</h2>
+      <label class="field">Address<input id="add-url" type="text" placeholder="github.com"></label>
+      <label class="field">Name <small>optional</small><input id="add-name" type="text" placeholder="GitHub"></label>
+      <div class="err" id="add-err"></div>
+      <div class="actions">
+        <span></span>
+        <button type="button" id="add-cancel">Cancel</button>
+        <button type="submit" class="primary">Add</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="parsers.js"></script>
+  <script src="newtab.js"></script>
+  <script src="autocomplete.js"></script>
+</body>
+</html>
