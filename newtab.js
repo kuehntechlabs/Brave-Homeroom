@@ -143,7 +143,8 @@ async function renderNetflix() {
   const snap = nf_snap[nfMode];
   // signed out of Netflix (seen after the last good snapshot) → hide the row until you sign in again
   const dbg = nf_snap._debug;
-  const signedOut = !!dbg?.loggedOut && (!snap || dbg.at > snap.at);
+  const auth = await netflixSignedIn(); // true / false / null (unknown)
+  const signedOut = auth === false || (auth === null && !!dbg?.loggedOut && (!snap || dbg.at > snap.at));
   $("#row-nf").hidden = signedOut;
   if (signedOut) return;
   if (snap?.items?.length) {
@@ -153,6 +154,60 @@ async function renderNetflix() {
   if (nfRefreshing) return empty(strip, "Loading…");
   empty(strip, "Nothing here yet.", "Open Netflix", NF_SRC[nfMode].url);
 }
+
+/* YouTube sets LOGIN_INFO while you're signed in; null = can't tell */
+async function youtubeSignedIn() {
+  if (!hasChrome || !chrome.cookies) return null;
+  try { return !!(await chrome.cookies.get({ url: "https://www.youtube.com/", name: "LOGIN_INFO" })); }
+  catch { return null; }
+}
+
+/* Are you signed in to Netflix? Netflix keeps NetflixId as a guest cookie after logout, so
+   cookies can't tell. Instead: /browse redirects to the login page when you're signed out.
+   We request it without following redirects and abort after the headers (no page download).
+   Cached for NF_AUTH_TTL; re-checked right away when Netflix rewrites its session cookies.
+   Returns true / false / null (unknown, e.g. offline). */
+const NF_AUTH_TTL = 10 * 60 * 1000;
+let nfAuthInFlight = null;
+async function netflixSignedIn({ fresh = false } = {}) {
+  if (!hasChrome) return null;
+  const c = await store.get("local", "nf_auth", null);
+  if (!fresh && c && Date.now() - c.at < NF_AUTH_TTL) return c.signedIn;
+  if (nfAuthInFlight) return nfAuthInFlight;
+  nfAuthInFlight = (async () => {
+    const ctrl = new AbortController();
+    try {
+      const res = await fetch("https://www.netflix.com/browse", {
+        credentials: "include", redirect: "manual", cache: "no-store", signal: ctrl.signal
+      });
+      ctrl.abort(); // headers are all we need
+      const signedIn = res.type === "opaqueredirect" || (res.status >= 300 && res.status < 400) ? false
+        : res.ok ? true : null;
+      if (signedIn !== null) await store.set("local", "nf_auth", { at: Date.now(), signedIn });
+      return signedIn ?? c?.signedIn ?? null;
+    } catch {
+      return c?.signedIn ?? null;
+    } finally {
+      nfAuthInFlight = null;
+    }
+  })();
+  return nfAuthInFlight;
+}
+/* sign in/out in another tab rewrites Netflix's session cookies → re-check now */
+let nfCookieTimer = null;
+if (hasChrome && chrome.cookies) chrome.cookies.onChanged.addListener(({ cookie }) => {
+  if (!/(^|\.)netflix\.com$/.test(cookie.domain) || !/NetflixId$/.test(cookie.name)) return;
+  clearTimeout(nfCookieTimer);
+  nfCookieTimer = setTimeout(async () => { await netflixSignedIn({ fresh: true }); renderNetflix(); }, 800);
+});
+
+/* backup for missed events: re-check sign-in state whenever you come back to this tab */
+document.addEventListener("visibilitychange", async () => {
+  if (document.hidden) return;
+  const cfg = await getCfg();
+  if (cfg.nf.on) renderNetflix();
+  if (cfg.yt.on && await youtubeSignedIn() === false) renderYouTube({ state: "loggedout", items: [] });
+});
 
 async function refreshNetflix() {
   if (!hasChrome || nfRefreshing) return;
@@ -195,7 +250,8 @@ async function cached(key, loader, render, ttl = CACHE_TTL) {
   try {
     const data = await loader();
     render(data);
-    if (data.state === "ok") await store.set("local", key, { at: Date.now(), data });
+    // also remember "signed out", so the next new tab starts hidden instead of flashing old tiles
+    if (data.state === "ok" || data.state === "loggedout") await store.set("local", key, { at: Date.now(), data });
   } catch {
     if (!c) render({ state: "error", items: [] });
   }
@@ -320,19 +376,25 @@ document.addEventListener("keydown", (e) => {
 /* ---------- boot ---------- */
 async function boot() {
   const cfg = await getCfg();
-  $("#row-yt").hidden = !cfg.yt.on;
-  $("#row-nf").hidden = !cfg.nf.on;
+  // YouTube/Netflix rows stay hidden until their render knows you're signed in
+  if (!cfg.yt.on) $("#row-yt").hidden = true;
+  if (!cfg.nf.on) $("#row-nf").hidden = true;
   $("#row-ts").hidden = !cfg.ts.on;
   $("#yt-title").textContent = `YouTube · ${YT_SRC[cfg.yt.src].label}`;
   $("#nf-title").textContent = `Netflix · ${NF_SRC[cfg.nf.src].label}`;
 
   renderPages(cfg);
-  if (cfg.yt.on) cached(`cache_yt_${cfg.yt.src}`, () => loadYouTube(cfg.yt.src), renderYouTube, 0); // show cache instantly, always refetch
+  if (cfg.yt.on) {
+    // instant check first: signed out (no LOGIN_INFO cookie) → keep the row hidden, skip the fetch
+    if (await youtubeSignedIn() === false) renderYouTube({ state: "loggedout", items: [] });
+    else cached(`cache_yt_${cfg.yt.src}`, () => loadYouTube(cfg.yt.src), renderYouTube, 0); // show cache instantly, always refetch
+  }
   nfMode = cfg.nf.src;
   if (cfg.nf.on) {
     renderNetflix();
     const { nf_snap = {} } = hasChrome ? await chrome.storage.local.get("nf_snap") : {};
-    if (!nf_snap[nfMode] || Date.now() - nf_snap[nfMode].at > NF_AUTO) refreshNetflix();
+    const stale = !nf_snap[nfMode] || Date.now() - nf_snap[nfMode].at > NF_AUTO;
+    if (stale && await netflixSignedIn() !== false) refreshNetflix(); // no point refreshing while signed out
   }
   if (cfg.ts.on) cached("cache_ts", loadTagesschau, renderTagesschau);
 }

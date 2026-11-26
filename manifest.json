@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Homeroom",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "Your new tab as a home screen: pinned apps, YouTube, Netflix and Tagesschau rows, and an app-style sidebar.",
   "chrome_url_overrides": {
     "newtab": "newtab.html"
@@ -16,12 +16,13 @@
     "history",
     "bookmarks",
     "sidePanel",
-    "tabs"
+    "tabs",
+    "cookies"
   ],
   "host_permissions": [
     "https://www.tagesschau.de/*",
-    "https://www.youtube.com/*",
-    "https://www.netflix.com/*",
+    "https://*.youtube.com/*",
+    "https://*.netflix.com/*",
     "https://search.brave.com/*"
   ],
   "content_scripts": [

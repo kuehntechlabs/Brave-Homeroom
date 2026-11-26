@@ -14,7 +14,11 @@ function modesForPath(path) {
 async function snapshot() {
   const path = location.pathname;
   const modes = modesForPath(path);
-  const loggedOut = /^\/(login|LoginHelp|signup)/i.test(path) || (path === "/" && !document.querySelector("[data-uia^='navigation']"));
+  const signedInUi = !!document.querySelector('[data-uia*="profile-menu"], [data-uia="navigation+profile-menu+trigger"]');
+  const loggedOut = !signedInUi && (
+    /^\/([a-z]{2}(-[a-z]{2})?\/)?(login|logout|LoginHelp|signup)\b/i.test(path) ||   // /login, /de/login, /logout …
+    /^\/([a-z]{2}(-[a-z]{2})?\/?)?$/i.test(path)                                     // landing: /, /de/, /de-en/
+  );
   if (!modes.length && !loggedOut) return;
   const rows = loggedOut ? [] : nfDomRows(document);
   const { nf_snap = {} } = await chrome.storage.local.get("nf_snap");
