@@ -38,47 +38,124 @@
       <h2>Tagesschau</h2>
       <div class="strip" id="ts"><div class="empty">Loading…</div></div>
     </section>
+
+    <section class="row" id="row-mk" hidden>
+      <h2>Markets</h2>
+      <div class="strip" id="mk"><div class="empty">Loading…</div></div>
+    </section>
+
+    <section class="row" id="row-re" hidden>
+      <h2>Real Estate · Vermieten</h2>
+      <div class="strip" id="re"><div class="empty">Loading…</div></div>
+    </section>
+
+    <section class="row" id="row-ai" hidden>
+      <h2>AI Tech</h2>
+      <div class="strip" id="ai"><div class="empty">Loading…</div></div>
+    </section>
+
+    <section class="row" id="row-cu" hidden>
+      <h2 id="cu-title">News</h2>
+      <div class="strip" id="cu"><div class="empty">Loading…</div></div>
+    </section>
   </main>
 
   <dialog id="settings">
     <form method="dialog">
-      <h2>Settings</h2>
-
-      <div class="set">
-        <label class="sw"><input type="checkbox" id="yt-on"><span></span>YouTube</label>
-        <select id="yt-src">
-          <option value="subs">New from my subscriptions</option>
-          <option value="recs">Recommended for me</option>
-        </select>
+      <div class="set-top">
+        <h2>Settings</h2>
+        <nav class="tabs" role="tablist">
+          <button type="button" role="tab" data-tab="pages" aria-selected="true">Pinned pages</button>
+          <button type="button" role="tab" data-tab="media" aria-selected="false">Media</button>
+          <button type="button" role="tab" data-tab="news" aria-selected="false">News</button>
+          <button type="button" role="tab" data-tab="layout" aria-selected="false">Layout</button>
+        </nav>
       </div>
 
-      <div class="set">
-        <label class="sw"><input type="checkbox" id="nf-on"><span></span>Netflix</label>
-        <select id="nf-src">
-          <option value="continue">Continue watching</option>
-          <option value="mylist">My List</option>
-          <option value="series">Series suggestions</option>
-          <option value="movies">Movie suggestions</option>
-        </select>
-      </div>
+      <div class="panes">
+        <!-- Pinned pages -->
+        <section class="pane" data-pane="pages" role="tabpanel">
+          <ul id="pin-list" class="list"></ul>
+          <div class="pin-add">
+            <input id="pin-name" type="text" placeholder="Name (optional)" aria-label="Name">
+            <input id="pin-url" type="text" placeholder="github.com" aria-label="Adresse">
+            <button type="button" id="pin-add-btn">Add</button>
+          </div>
+          <div class="err" id="pin-err"></div>
+        </section>
 
-      <div class="set">
-        <label class="sw"><input type="checkbox" id="ts-on"><span></span>Tagesschau</label>
-      </div>
+        <!-- Media -->
+        <section class="pane" data-pane="media" role="tabpanel" hidden>
+          <div class="set">
+            <label class="sw"><input type="checkbox" id="yt-on"><span></span>YouTube</label>
+            <select id="yt-src">
+              <option value="subs">New from my subscriptions</option>
+              <option value="recs">Recommended for me</option>
+            </select>
+          </div>
+          <div class="set">
+            <label class="sw"><input type="checkbox" id="nf-on"><span></span>Netflix</label>
+            <select id="nf-src">
+              <option value="continue">Continue watching</option>
+              <option value="mylist">My List</option>
+              <option value="series">Series suggestions</option>
+              <option value="movies">Movie suggestions</option>
+            </select>
+          </div>
+          <p class="pane-note">Uses your YouTube login. Netflix rows are read while you browse netflix.com.</p>
+        </section>
 
-      <div class="pins">
-        <div class="pins-head">Pinned pages</div>
-        <ul id="pin-list"></ul>
-        <div class="pin-add">
-          <input id="pin-name" type="text" placeholder="Name (optional)" aria-label="Name">
-          <input id="pin-url" type="text" placeholder="github.com" aria-label="Adresse">
-          <button type="button" id="pin-add-btn">Add</button>
-        </div>
-        <div class="err" id="pin-err"></div>
+        <!-- News -->
+        <section class="pane" data-pane="news" role="tabpanel" hidden>
+          <div class="set">
+            <label class="sw"><input type="checkbox" id="ts-on"><span></span>Tagesschau</label>
+          </div>
+
+          <div class="set stack">
+            <div class="set-head">
+              <label class="sw"><input type="checkbox" id="mk-on"><span></span>Markets</label>
+              <select id="mk-range" class="mini" aria-label="Chart range">
+                <option value="1mo">1M</option><option value="6mo">6M</option><option value="1y">1Y</option><option value="5y">5Y</option>
+              </select>
+            </div>
+            <ul id="tk-list" class="list"></ul>
+            <input id="tk-q" type="text" placeholder="Search by name, ticker or ISIN — e.g. MSCI World" aria-label="Search securities" spellcheck="false" autocomplete="off">
+            <ul id="tk-res" class="list results" hidden></ul>
+            <div class="field-label">News keywords</div>
+            <div class="tags" id="mk-tags"></div>
+          </div>
+
+          <div class="set stack">
+            <div class="set-head"><label class="sw"><input type="checkbox" id="re-on"><span></span>Real Estate</label></div>
+            <div class="tags" id="re-tags"></div>
+          </div>
+
+          <div class="set">
+            <label class="sw"><input type="checkbox" id="ai-on"><span></span>AI Tech</label>
+            <span class="set-note">The Decoder · Simon Willison · Hacker News · OpenAI · Anthropic · HF Papers</span>
+          </div>
+
+          <div class="set stack">
+            <div class="set-head">
+              <label class="sw"><input type="checkbox" id="cu-on"><span></span>Custom</label>
+              <input id="cu-name" type="text" placeholder="Row title, e.g. Bundesliga" aria-label="Row title">
+            </div>
+            <input id="cu-url" type="text" placeholder="RSS/Atom feed URL (optional — otherwise the keywords below)" aria-label="Feed URL" spellcheck="false">
+            <div class="tags" id="cu-tags"></div>
+          </div>
+          <p class="pane-note">Keywords: Enter adds, × or Backspace removes. They're searched on Google News, combined with OR.</p>
+          <div class="err" id="set-err"></div>
+        </section>
+
+        <!-- Layout -->
+        <section class="pane" data-pane="layout" role="tabpanel" hidden>
+          <p class="pane-note top">Drag rows, or use the arrows, to set their order on the new tab.</p>
+          <ul id="order-list" class="list"></ul>
+        </section>
       </div>
 
       <div class="actions">
-        <span class="hint">Uses your YouTube login. Netflix rows are read while you browse netflix.com.</span>
+        <span class="hint"></span>
         <button type="button" id="set-cancel">Cancel</button>
         <button id="set-save" value="save" class="primary">Save</button>
       </div>
@@ -101,6 +178,7 @@
 
   <script src="common.js"></script>
   <script src="parsers.js"></script>
+  <script src="feeds.js"></script>
   <script src="newtab.js"></script>
   <script src="autocomplete.js"></script>
 </body>

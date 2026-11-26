@@ -6,8 +6,25 @@ const DEFAULT_CFG = {
   yt: { on: true, src: "subs" },     // subs | recs
   nf: { on: true, src: "continue" }, // continue | mylist | series | movies
   ts: { on: true },
+  re: { on: true, tags: ["Mietrecht", "Vermieter", "Mietpreisbremse", "Grundsteuer", "Heizungsgesetz", "Bauzinsen"] },
+  ai: { on: true },
+  mk: {
+    on: true, range: "1y",
+    tickers: [{ sym: "EUNL.DE", name: "iShares Core MSCI World UCITS ETF" }, { sym: "IS3N.DE", name: "iShares Core MSCI EM IMI UCITS ETF" }],
+    tags: ["MSCI World", "Emerging Markets", "Schwellenländer"]
+  },
+  cu: { on: false, name: "", url: "", tags: [] }, // custom: RSS/Atom URL, else Google News on the tags
+  order: ["pages", "yt", "nf", "ts", "mk", "re", "ai", "cu"],
   pages: []
 };
+
+/* row ids → names (Layout tab) */
+const ROW_NAMES = { pages: "Pages", yt: "YouTube", nf: "Netflix", ts: "Tagesschau", mk: "Markets", re: "Real Estate", ai: "AI Tech", cu: "Custom" };
+
+/* "Mietrecht OR \"Emerging Markets\"" → ["Mietrecht", "Emerging Markets"] (migrates old string settings) */
+const splitTerms = (q) => String(q || "").split(/\s+OR\s+|,/i).map((t) => t.replace(/"/g, "").trim()).filter(Boolean);
+/* tags → Google News query: multi-word tags quoted, joined with OR */
+const orQuery = (tags) => tags.map((t) => (/\s/.test(t) ? `"${t}"` : t)).join(" OR ");
 
 const hasChrome = typeof chrome !== "undefined" && chrome.storage;
 const $ = (s) => document.querySelector(s);
@@ -28,9 +45,42 @@ async function getCfg() {
     yt: { ...DEFAULT_CFG.yt, ...c.yt },
     nf: { ...DEFAULT_CFG.nf, ...c.nf },
     ts: { ...DEFAULT_CFG.ts, ...c.ts },
+    re: migrateTags({ ...DEFAULT_CFG.re, ...c.re }, c.re?.tags ? null : c.re?.q),
+    ai: { ...DEFAULT_CFG.ai, ...c.ai },
+    mk: migrateMarkets({ ...DEFAULT_CFG.mk, ...c.mk }, c.mk),
+    cu: migrateCustom({ ...DEFAULT_CFG.cu, ...c.cu }, c.cu),
+    order: normalizeOrder(c.order),
     pages: c.pages ?? DEFAULT_CFG.pages,
     hidden: c.hidden ?? []
   };
+}
+
+/* ---------- settings migration (v0.10 stored keywords/tickers as strings) ---------- */
+function migrateTags(o, oldQ) {
+  // o already has the default tags merged in; an old saved query string wins over them
+  if (oldQ != null && typeof oldQ === "string") o.tags = splitTerms(oldQ);
+  if (!Array.isArray(o.tags)) o.tags = [];
+  delete o.q;
+  return o;
+}
+function migrateMarkets(o, old) {
+  if (typeof o.tickers === "string") {
+    o.tickers = [...new Set(o.tickers.split(/[\s,;]+/).map((t) => t.trim().toUpperCase()).filter(Boolean))].map((sym) => ({ sym, name: "" }));
+  }
+  return migrateTags(o, old?.tags ? null : old?.q);
+}
+function migrateCustom(o, old) {
+  if (old?.src != null && o.url === "" && !Array.isArray(old?.tags)) {
+    if (/^https?:\/\//i.test(old.src)) { o.url = old.src; o.tags = []; } else o.tags = splitTerms(old.src);
+  }
+  delete o.src;
+  if (!Array.isArray(o.tags)) o.tags = [];
+  return o;
+}
+function normalizeOrder(order) {
+  const ids = Object.keys(ROW_NAMES);
+  const kept = (Array.isArray(order) ? order : []).filter((id, i, a) => ids.includes(id) && a.indexOf(id) === i);
+  return [...kept, ...DEFAULT_CFG.order.filter((id) => !kept.includes(id))];
 }
 
 function el(tag, attrs = {}, ...kids) {
